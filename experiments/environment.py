@@ -248,6 +248,33 @@ class StochasticSPSAMFEnv(Env):
         self.regret_history.append(self.regret)
         return sample_bernoulli(self.use_means[arm], self.rng)
 
+    def give_rewards(self, means: list[float], rho: float, blocked: list[int], total_steps: int):
+        """
+        Run the reward phase of the SP+SAMF algorithm.
+
+        Parameters
+        ----------
+        means: list[float]
+            The calculated empirical means.
+        rho: float
+            The value of rho.
+        blocked: list[int]
+            The list of blocked arms to not pull at all.
+        """
+        mult = math.log(total_steps)**(rho + 3)
+        for i in range(len(self.means)):
+            if i in blocked:
+                continue
+            else:
+                for j in range(max(0, round(mult * means[i]))):
+                    self.pull_arm_reward(i)
+
+    def pull_arm_reward(self, arm: int) -> Literal[0]:
+        self.regret += self.top
+        self.regret_history.append(self.regret)
+        self.arm_utility[arm] += self.means[arm]
+        self.arm_utility_history.append(self.arm_utility)
+        return 0
 class SPSAMFEnv(StochasticSPSAMFEnv):
     """
     An SP+SAMF environment. This environment runs the original SP+SAMF

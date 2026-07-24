@@ -296,17 +296,17 @@ def explore_then_commit(K: int, total_steps: int, m: int, env: Env):
     return values, counts, total_reward
 
 
-def sp_ucb1(K: int, total_steps: int, env: StochasticSPSAMFEnv | SPSAMFEnv,
+def sp_ucb1(K: int, total_steps:int, rho: float, env: StochasticSPSAMFEnv | SPSAMFEnv,
             bids: list[float]):
     """
     Run the UCB1 algorithm for SP+SAMF
 
     Parameters
     ----------
-    K: (int)
+    K: int
         Number of arms
-    total_steps: (int)
-        Number of rounds to play
+    rho: float
+        The value of rho to use
     env: (StochasticSPSAMFEnv | SPSAMFEnv)
         Environment object with pull_arm method
     bids: list[float]
@@ -332,15 +332,14 @@ def sp_ucb1(K: int, total_steps: int, env: StochasticSPSAMFEnv | SPSAMFEnv,
         total_reward += reward
         counts[arm] = 1
         values[arm] = reward
-
-    for step in range(K, total_steps):
+    blocked: list[int] = []
+    for step in range(K, total_steps - math.ceil(K * total_steps ** rho)):
         # Calculate UCB values for each arm
         ucb_values = []
         for arm in range(K):
             # step represents the total number of plays 't'
             bonus = math.sqrt((math.log(step)) / counts[arm])
             ucb_values.append(values[arm] + bonus)
-
         # Select the arm with the highest UCB value
         max_ucb = max(ucb_values)
         best_arms = [i for i, val in enumerate(ucb_values) if val == max_ucb]
@@ -359,12 +358,12 @@ def sp_ucb1(K: int, total_steps: int, env: StochasticSPSAMFEnv | SPSAMFEnv,
         # If the arm reports $\widehat\mu_i<m'$, but $\widehat
         # \mu_i-b_i>m'+\epsilon$, then the algorithm will penalize or
         # eliminate it.
-        if isinstance(env, StochasticSPSAMFEnv):
+        if isinstance(env, StochasticSPSAMFEnv) and not isinstance(env, SPSAMFEnv):
             for arm in range(K):
                 if counts[arm] > 0:
                     estimated_mean = values[arm]
                     bonus = math.sqrt(2 / counts[arm])
-                    if estimated_mean - bonus > bids[arm] + env.eps:
+                    if bids[arm] <= mprime and estimated_mean - bonus > mprime + env.eps:
                         # Penalize or eliminate the arm
                         # Set its estimated value to -100 to discourage
                         # selection
@@ -378,4 +377,5 @@ def sp_ucb1(K: int, total_steps: int, env: StochasticSPSAMFEnv | SPSAMFEnv,
                     if bids[arm] < mprime and reward > mprime:
                         values[arm] = -100000000
                         counts[arm] = 10000000000
+    env.give_rewards(values, rho, blocked, total_steps)
     return values, counts, total_reward

@@ -6,8 +6,7 @@ from .algorithms import epsilon_greedy, epsilon_greedy_decay, ucb1, thompson_sam
 __all__ = [
     'run_experiment',
     'run_spsamf_experiment',
-    'run_strategy_experiment',
-    'run_strategy_experiment_with_history'
+    'run_strategy_experiment'
 ]
 
 
@@ -94,7 +93,7 @@ def run_experiment(num_runs: int, means: list[float], rng: np.random.Generator, 
 
 def run_spsamf_experiment(means: list[float], top_means: list[float],
                           rng: np.random.Generator, noisy: bool,
-                          num_runs: int, total_steps: int):
+                          num_runs: int, total_steps: int, rho: float):
     """
     Run a SP+SAMF experiment to compare the stochastic and original versions
     """
@@ -106,7 +105,7 @@ def run_spsamf_experiment(means: list[float], top_means: list[float],
             env = StochasticSPSAMFEnv(
                 means,
                 top_means,
-                0.01,
+                0.005,
                 rng,
                 "optimal",
             )
@@ -119,8 +118,14 @@ def run_spsamf_experiment(means: list[float], top_means: list[float],
             )
 
         bids = env.get_bids()
-        sp_ucb1(len(means), total_steps, env, bids)
+        sp_ucb1(len(means), total_steps, rho, env, bids)
         regret_histories.append(env.regret_history)
+
+    max_len = max(len(history) for history in regret_histories)
+    for history in regret_histories:
+        if len(history) < max_len:
+            last_value = history[-1] if history else 0.0
+            history.extend([last_value] * (max_len - len(history)))
 
     avg_regret = np.mean(np.vstack(regret_histories), axis=0)
     return avg_regret, regret_histories
@@ -128,21 +133,21 @@ def run_spsamf_experiment(means: list[float], top_means: list[float],
 @overload
 def run_strategy_experiment( means: list[float], top_means: list[float],
                             rng: np.random.Generator, num_runs: int,
-                            total_steps: int, strategy: Literal['optimal'],
+                            total_steps: int, rho: float, strategy: Literal['optimal'],
                             noisy: bool, eps: float 
 ): ...
 
 @overload
 def run_strategy_experiment( means: list[float], top_means: list[float],
                             rng: np.random.Generator, num_runs: int,
-                            total_steps: int, strategy: Literal['underbid']
+                            total_steps: int, rho: float, strategy: Literal['underbid']
                             | Literal['overbid'], noisy: bool, eps: float, 
                             amount: float
 ): ...
 
 def run_strategy_experiment( means: list[float], top_means: list[float],
                             rng: np.random.Generator, num_runs: int,
-                            total_steps: int, strategy: Literal['optimal']
+                            total_steps: int, rho: float, strategy: Literal['optimal']
                             | Literal['underbid'] | Literal['overbid'],
                             noisy: bool, eps: float, amount: float
                             | None = None 
@@ -178,6 +183,7 @@ def run_strategy_experiment( means: list[float], top_means: list[float],
         A list of the form [avg_platform_reward, avg_arm_utilities].
     """
     assert num_runs > 0
+    assert rho > 0
     if strategy not in {"optimal", "underbid", "overbid"}:
         raise ValueError("strategy must be one of {'optimal', 'underbid',"
                          " 'overbid'}")
@@ -208,51 +214,19 @@ def run_strategy_experiment( means: list[float], top_means: list[float],
             )
 
         bids = env.get_bids()
-        _, _, total_reward = sp_ucb1(len(means), total_steps, env, bids)
+        _, _, total_reward = sp_ucb1(len(means), total_steps, rho, env, bids)
         platform_rewards.append(float(total_reward))
         utility_histories.append(np.array(env.arm_utility, dtype=float))
+
+    max_len = max(len(history) for history in utility_histories)
+    for idx, history in enumerate(utility_histories):
+        if len(history) < max_len:
+            last_value = history[-1] if len(history) > 0 else 0.0
+            utility_histories[idx] = np.append(
+                history,
+                np.full(max_len - len(history), last_value),
+            )
 
     avg_platform_reward = float(np.mean(platform_rewards))
     avg_arm_utilities = np.mean(np.vstack(utility_histories), axis=0).tolist()
     return [avg_platform_reward, avg_arm_utilities]
-
-def run_strategy_experiment_with_history(
-    means: list[float],
-    top_means: list[float],
-    rng: np.random.Generator,
-    num_runs: int,
-    total_steps: int,
-    strategy: str,
-    amount: float | None = None,
-    noisy: bool = False,
-    eps: float = 0.01,
-):
-    assert num_runs > 0
-    if strategy not in {"optimal", "underbid", "overbid"}:
-        raise ValueError("strategy must be one of {'optimal', 'underbid', 'overbid'}")
-    if strategy != "optimal" and amount is None:
-        raise ValueError("amount must be provided for underbid/overbid strategies")
-
-    platform_reward_histories = []
-    utility_histories = []
-
-    for _ in range(num_runs):
-        if noisy:
-            env = StochasticSPSAMFEnv(means, top_means, eps, rng, strategy, amount) # pyright: ignore[reportArgumentType]
-        else:
-            env = SPSAMFEnv(means, top_means, rng, strategy, amount) # pyright: ignore[reportArgumentType]
-
-        bids = env.get_bids()
-        # Unpack the second return value from sp_ucb1, which contains the step-by-step rewards
-        _, step_rewards, total_reward = sp_ucb1(len(means), total_steps, env, bids)
-        
-        # Compute the cumulative platform reward over the time steps for this run
-        cumulative_rewards = np.cumsum(step_rewards)
-        platform_reward_histories.append(cumulative_rewards)
-        utility_histories.append(np.array(env.arm_utility, dtype=float))
-
-    # Average the step-by-step cumulative rewards across all simulation runs
-    avg_platform_reward_history = np.mean(np.vstack(platform_reward_histories), axis=0)
-    avg_arm_utilities = np.mean(np.vstack(utility_histories), axis=0).tolist()
-    
-    return avg_platform_reward_history, avg_arm_utilities
