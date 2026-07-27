@@ -105,7 +105,7 @@ def run_spsamf_experiment(means: list[float], top_means: list[float],
             env = StochasticSPSAMFEnv(
                 means,
                 top_means,
-                0.01,
+                0.005,
                 rng,
                 "optimal",
             )
