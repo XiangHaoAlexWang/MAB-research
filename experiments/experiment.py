@@ -1,5 +1,6 @@
 from typing import Literal, overload
 import numpy as np
+from tqdm import tqdm
 from .environment import Env, SPSAMFEnv, StochasticSPSAMFEnv
 from .algorithms import epsilon_greedy, epsilon_greedy_decay, ucb1, thompson_sampling_bernoulli, explore_then_commit, sp_ucb1
 
@@ -93,19 +94,20 @@ def run_experiment(num_runs: int, means: list[float], rng: np.random.Generator, 
 
 def run_spsamf_experiment(means: list[float], top_means: list[float],
                           rng: np.random.Generator, noisy: bool,
-                          num_runs: int, total_steps: int, rho: float):
+                          num_runs: int, total_steps: int, rho: float,
+                          eps: float):
     """
     Run a SP+SAMF experiment to compare the stochastic and original versions
     """
 
     regret_histories = []
     assert num_runs
-    for _ in range(num_runs):
+    for _ in tqdm(range(num_runs), desc=f"SP+SAMF Experiment Runs: {"stochastic" if noisy else "not-stochastic"}", unit="run"):
         if noisy:
             env = StochasticSPSAMFEnv(
                 means,
                 top_means,
-                0.005,
+                eps,
                 rng,
                 "optimal",
             )
@@ -130,28 +132,31 @@ def run_spsamf_experiment(means: list[float], top_means: list[float],
     avg_regret = np.mean(np.vstack(regret_histories), axis=0)
     return avg_regret, regret_histories
 
+
 @overload
-def run_strategy_experiment( means: list[float], top_means: list[float],
+def run_strategy_experiment(means: list[float], top_means: list[float],
                             rng: np.random.Generator, num_runs: int,
                             total_steps: int, rho: float, strategy: Literal['optimal'],
-                            noisy: bool, eps: float 
-): ...
+                            noisy: bool, eps: float
+                            ): ...
+
 
 @overload
-def run_strategy_experiment( means: list[float], top_means: list[float],
+def run_strategy_experiment(means: list[float], top_means: list[float],
                             rng: np.random.Generator, num_runs: int,
                             total_steps: int, rho: float, strategy: Literal['underbid']
-                            | Literal['overbid'], noisy: bool, eps: float, 
+                            | Literal['overbid'], noisy: bool, eps: float,
                             amount: float
-): ...
+                            ): ...
 
-def run_strategy_experiment( means: list[float], top_means: list[float],
+
+def run_strategy_experiment(means: list[float], top_means: list[float],
                             rng: np.random.Generator, num_runs: int,
                             total_steps: int, rho: float, strategy: Literal['optimal']
                             | Literal['underbid'] | Literal['overbid'],
                             noisy: bool, eps: float, amount: float
-                            | None = None 
-):
+                            | None = None
+                            ):
     """
     Run a SP+SAMF experiment for a specific arm-bidding strategy and
     return averaged platform reward and arm utilities.
@@ -201,16 +206,16 @@ def run_strategy_experiment( means: list[float], top_means: list[float],
                 top_means,
                 eps,
                 rng,
-                strategy, # pyright: ignore[reportArgumentType]
-                amount, # pyright: ignore[reportArgumentType]
+                strategy,  # pyright: ignore[reportArgumentType]
+                amount,  # pyright: ignore[reportArgumentType]
             )
         else:
             env = SPSAMFEnv(
                 means,
                 top_means,
                 rng,
-                strategy, # pyright: ignore[reportArgumentType]
-                amount, # pyright: ignore[reportArgumentType]
+                strategy,  # pyright: ignore[reportArgumentType]
+                amount,  # pyright: ignore[reportArgumentType]
             )
 
         bids = env.get_bids()

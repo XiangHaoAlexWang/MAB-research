@@ -1,5 +1,6 @@
 import math
 import numpy as np
+from tqdm import tqdm
 from .environment import Env, StochasticSPSAMFEnv, SPSAMFEnv
 
 __all__ = [
@@ -296,8 +297,7 @@ def explore_then_commit(K: int, total_steps: int, m: int, env: Env):
     return values, counts, total_reward
 
 
-def sp_ucb1(K: int, total_steps:int, rho: float, env: StochasticSPSAMFEnv | SPSAMFEnv,
-            bids: list[float]):
+def sp_ucb1(K: int, total_steps:int, rho: float, env: StochasticSPSAMFEnv | SPSAMFEnv, bids: list[float]):
     """
     Run the UCB1 algorithm for SP+SAMF
 
@@ -325,7 +325,7 @@ def sp_ucb1(K: int, total_steps:int, rho: float, env: StochasticSPSAMFEnv | SPSA
     values = [0.0] * K
     total_reward = 0
     # Compute m' locally from the environment's top means
-    mprime = sorted(getattr(env, "top_means", env.means))[-2]
+    mprime = sorted(bids)[-2]
     # Try each arm once to initialize
     for arm in range(K):
         reward = env.pull_arm(arm)
@@ -333,6 +333,7 @@ def sp_ucb1(K: int, total_steps:int, rho: float, env: StochasticSPSAMFEnv | SPSA
         counts[arm] = 1
         values[arm] = reward
     blocked: list[int] = []
+    print(f"mprime: {mprime}, bids: {bids}, top_means: {env.top_means}")
     for step in range(K, total_steps - math.ceil(K * total_steps ** rho)):
         # Calculate UCB values for each arm
         ucb_values = []
@@ -351,31 +352,16 @@ def sp_ucb1(K: int, total_steps:int, rho: float, env: StochasticSPSAMFEnv | SPSA
         counts[chosen_arm] += 1
         n = counts[chosen_arm]
         values[chosen_arm] += (reward - values[chosen_arm]) / n
-
-        # Eliminate arms that underbid during the bidding stage:
-        # Define $\widehat \mu_i=\frac{1}{N_i}\sum_{s:I_s=i}Y_{i,s}$,
-        # and $b_i=\sqrt{\frac{2}{N_i}}$.
-        # If the arm reports $\widehat\mu_i<m'$, but $\widehat
-        # \mu_i-b_i>m'+\epsilon$, then the algorithm will penalize or
-        # eliminate it.
-        if isinstance(env, StochasticSPSAMFEnv) and not isinstance(env, SPSAMFEnv):
-            for arm in range(K):
-                if counts[arm] > 0:
-                    estimated_mean = values[arm]
-                    bonus = math.sqrt(2 / counts[arm])
-                    if bids[arm] <= mprime and estimated_mean - bonus > mprime + env.eps:
-                        # Penalize or eliminate the arm
-                        # Set its estimated value to -100 to discourage
-                        # selection
-                        values[arm] = -100
-                        # Make count almost infinite minimize exploration term
-                        counts[arm] = 1000000000
+        if isinstance(env, SPSAMFEnv):
+            if bids[chosen_arm] < mprime and reward >= mprime:
+                blocked.append(chosen_arm)
+                values[chosen_arm] = -100
+                counts[chosen_arm] = 10000000000
         else:
-            for arm in range(K):
-                if counts[arm] > 0:
-                    estimated_mean = values[arm]
-                    if bids[arm] < mprime and reward > mprime:
-                        values[arm] = -100000000
-                        counts[arm] = 10000000000
+            if bids[chosen_arm] <= mprime and values[chosen_arm] - math.sqrt(2 / counts[chosen_arm]) > mprime + env.eps:
+                blocked.append(chosen_arm)
+                print(f"Arm {chosen_arm} blocked at step {step} with value {values[chosen_arm]} and count {counts[chosen_arm]}")
+                values[chosen_arm] = -100
+                counts[chosen_arm] = 10000000000
     env.give_rewards(values, rho, blocked, total_steps)
     return values, counts, total_reward

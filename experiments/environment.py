@@ -45,7 +45,8 @@ class Env:
 
     def pull_arm(self, arm: int):
         """
-        Pull the selected arm, using a bernoulli distribution with the mean of the arm as the probability of success.
+        Pull the selected arm, using a bernoulli distribution with the
+        mean of the arm as the probability of success.
 
         Parameters
         ----------
@@ -61,10 +62,6 @@ class Env:
         self.regret += self.top - self.means[arm]
         self.regret_history.append(self.regret)
         return sample_bernoulli(self.means[arm], self.rng)
-
-# BUG: underbid just reduces effort
-# BUG: overbid isn't possible -- an arm cannot just put more effort in
-# then it's top effort. It should instead put in less effort later.
 
 
 class StochasticSPSAMFEnv(Env):
@@ -113,7 +110,7 @@ class StochasticSPSAMFEnv(Env):
 
     Raises
     ------
-    AssertationError when you pass both 'optimal' and a value, or when
+    AssertionError when you pass both 'optimal' and a value, or when
     the strategy is invalid.
     """
     @overload
@@ -145,9 +142,10 @@ class StochasticSPSAMFEnv(Env):
         self.mprime = sorted(self.top_means)[-2]
         self.use_means: list[float] = []
         self.bid_means: list[float] = []
-        self.init_means()
+        self.bids = None
         self.eps = eps
         self.top = max(self.top_means)
+        self.init_means()
 
     def init_means(self):
         for i in self.top_means:
@@ -155,37 +153,41 @@ class StochasticSPSAMFEnv(Env):
                 self.bid_means.append(i)
             else:
                 if self.strategy == 'optimal':
-                    self.bid_means.append(
-                        min(i, self.mprime + math.log(len(self.means))))
+                    self.bid_means.append(i)
                 elif self.strategy == 'underbid':
                     assert self.amount
                     if i == self.mprime:
                         self.bid_means.append(i - self.amount)
                     else:
-                        self.bid_means.append(
-                            min(i, self.mprime + math.log(len(self.means))))
+                        self.bid_means.append(i)
                 elif self.strategy == 'overbid':
                     assert self.amount
-                    self.bid_means.append(
-                        min(i, self.mprime + math.log(len(self.means))))
-        for i in self.top_means:
-            if i < self.mprime:
-                self.use_means.append(i)
-            else:
-                if self.strategy == "optimal":
-                    self.use_means.append(
-                        min(i, self.mprime + math.log(len(self.means))))
+                    self.bid_means.append(i)
+        self.bids = self.get_bids()
+        mprime = sorted(self.bids)[-2]
+        for idx, i in enumerate(self.top_means):
+            if i == self.mprime:
+                if self.strategy == 'optimal':
+                    if self.bids[idx] <= mprime:
+                        self.use_means.append(i)
+                    else:
+                        self.use_means.append(min(mprime + math.log(
+                            len(self.means)), i))
                 elif self.strategy == 'underbid':
                     assert self.amount
-                    self.use_means.append(
-                        min(i, self.mprime + math.log(len(self.means))))
+                    if self.bids[idx] <= mprime:
+                        self.use_means.append(i)
+                    else:
+                        self.use_means.append(min(mprime + math.log(
+                            len(self.means)), i))
                 elif self.strategy == 'overbid':
                     assert self.amount
-                    if i == self.mprime:
-                        self.use_means.append(i - self.amount)
-                    else:
-                        self.use_means.append(
-                            min(i, self.mprime + math.log(len(self.means))))
+                    self.use_means.append(i - self.amount)
+            else:
+                if self.bids[idx] <= mprime:
+                    self.use_means.append(i)
+                else:
+                    self.use_means.append(min(mprime + math.log(len(self.means)), i))
 
     def get_bids(self) -> list[float]:
         """
@@ -195,13 +197,15 @@ class StochasticSPSAMFEnv(Env):
         -------
         A list containing the floats for the bids
         """
+        if self.bids is not None:
+            return self.bids
         l = []
-        pulls_per_arm = max(1, math.ceil(math.sqrt(2 / (self.eps ** 2))))
+        pulls_per_arm = max(1, math.ceil(2 / (self.eps ** 2)))
 
-        for arm_idx, _ in enumerate(self.use_means):
+        for arm_idx, _ in enumerate(self.bid_means):
             sum = 0
             for _ in range(pulls_per_arm):
-                sum += self.pull_arm(arm_idx)
+                sum += self.pull_arm_for_bid(arm_idx)
             l.append(sum / pulls_per_arm)
 
         return l
@@ -248,7 +252,8 @@ class StochasticSPSAMFEnv(Env):
         self.regret_history.append(self.regret)
         return sample_bernoulli(self.use_means[arm], self.rng)
 
-    def give_rewards(self, means: list[float], rho: float, blocked: list[int], total_steps: int):
+    def give_rewards(self, means: list[float], rho: float, blocked: list[int], 
+                     total_steps: int):
         """
         Run the reward phase of the SP+SAMF algorithm.
 
@@ -318,7 +323,8 @@ class SPSAMFEnv(StochasticSPSAMFEnv):
 
     Raises
     ------
-    AssertionError when you pass both 'optimal' and a value, or when the strategy is invalid.
+    AssertionError when you pass both 'optimal' and a value, or when the 
+    strategy is invalid.
     """
     @overload
     def __init__(self, means: list[float], top_means: list[float],
@@ -347,6 +353,8 @@ class SPSAMFEnv(StochasticSPSAMFEnv):
         -------
         A list containing the floats for the bids
         """
+        if self.bids is not None:
+            return self.bids
         l = []
         for arm in range(len(self.means)):
             l.append(self.pull_arm_for_bid(arm))
