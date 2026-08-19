@@ -9,6 +9,8 @@ __all__ = [
     'StochasticSPSAMFEnv'
 ]
 
+# MARK: ==basic environment==
+
 
 class Env:
     """
@@ -63,6 +65,8 @@ class Env:
         self.regret_history.append(self.regret)
         return sample_bernoulli(self.means[arm], self.rng)
 
+# MARK: ==Stochastic env==
+
 
 class StochasticSPSAMFEnv(Env):
     """
@@ -113,29 +117,35 @@ class StochasticSPSAMFEnv(Env):
     AssertionError when you pass both 'optimal' and a value, or when
     the strategy is invalid.
     """
+
+    # MARK: __init__
+
     @overload
     def __init__(self, means: list[float], top_means: list[float], eps,
-                 rng: np.random.Generator,
+                 rng: np.random.Generator, strategy_arm: int,
                  strategy: Literal['underbid'] | Literal['overbid'],
                  amount: float):
         ...
 
     @overload
     def __init__(self, means: list[float], top_means: list[float], eps,
-                 rng: np.random.Generator, strategy: Literal['optimal']):
+                 rng: np.random.Generator, strategy_arm: int,
+                 strategy: Literal['optimal']):
         ...
 
     def __init__(self, means: list[float], top_means: list[float], eps,
-                 rng: np.random.Generator,
+                 rng: np.random.Generator, strategy_arm: int,
                  strategy: Literal['optimal'] | Literal['underbid']
                  | Literal['overbid'], amount: float | None = None):
         # must be one of the three choices
         assert (strategy in ('optimal', 'underbid', 'overbid'))
         # cannot be both optimal strategy and give amount.
+        breakpoint()
         assert not ((strategy == 'optimal') and amount)
         super().__init__(means, rng)
         self.top_means = top_means
         self.strategy = strategy
+        self.strategy_arm = strategy_arm
         self.arm_utility_history: list[list[float]] = [[0] * len(self.means)]
         self.arm_utility = [0.] * len(self.means)
         self.amount = amount
@@ -147,47 +157,52 @@ class StochasticSPSAMFEnv(Env):
         self.top = max(self.top_means)
         self.init_means()
 
+    # MARK: init_means
+
     def init_means(self):
-        for i in self.top_means:
-            if i < self.mprime:
-                self.bid_means.append(i)
-            else:
-                if self.strategy == 'optimal':
-                    self.bid_means.append(i)
-                elif self.strategy == 'underbid':
-                    assert self.amount
-                    if i == self.mprime:
-                        self.bid_means.append(i - self.amount)
-                    else:
-                        self.bid_means.append(i)
-                elif self.strategy == 'overbid':
-                    assert self.amount
-                    self.bid_means.append(i)
+        # TODO: uses "i" as top means although i is an index
+        # TODO: results in use_means as [1, 2, 3, etc.]
+        if self.strategy == 'optimal' or self.strategy == 'overbid':
+            assert self.strategy == 'optimal' or self.amount
+            self.bid_means = self.top_means.copy()
+        elif self.strategy == 'underbid':
+            assert self.amount
+            for i in range(len(self.top_means)):
+                if i == self.strategy_arm:
+                    self.bid_means.append(self.top_means[i] - self.amount)
+                else:
+                    self.bid_means.append(self.top_means[i])
         self.bids = self.get_bids()
         mprime = sorted(self.bids)[-2]
-        for idx, i in enumerate(self.top_means):
-            if i == self.mprime:
-                if self.strategy == 'optimal':
-                    if self.bids[idx] <= mprime:
-                        self.use_means.append(i)
-                    else:
-                        self.use_means.append(min(mprime + math.log(
-                            len(self.means)), i))
-                elif self.strategy == 'underbid':
-                    assert self.amount
-                    if self.bids[idx] <= mprime:
-                        self.use_means.append(i)
-                    else:
-                        self.use_means.append(min(mprime + math.log(
-                            len(self.means)), i))
-                elif self.strategy == 'overbid':
-                    assert self.amount
-                    self.use_means.append(i - self.amount)
-            else:
-                if self.bids[idx] <= mprime:
-                    self.use_means.append(i)
+        if self.strategy == 'optimal' or self.strategy == 'underbid' and self.amount:
+            assert self.strategy == 'optimal' or self.amount
+            for i in range(len(self.top_means)):
+                if self.bids[i] <= mprime:
+                    self.use_means.append(self.top_means[i])
                 else:
-                    self.use_means.append(min(mprime + math.log(len(self.means)), i))
+                    self.use_means.append(
+                        min(mprime + math.log(len(self.means)),
+                            self.top_means[i]))
+        elif self.strategy == 'overbid':
+            assert self.amount
+            for i in range(len(self.top_means)):
+                if i == self.strategy_arm:
+                    if self.bids[i] <= mprime:
+                        self.use_means.append(
+                            max(self.top_means[i] - self.amount, 0))
+                    else:
+                        self.use_means.append(
+                            max(min(mprime + math.log(len(self.means)),
+                                self.top_means[i]) - self.amount, 0))
+                else:
+                    if self.bids[i] <= mprime:
+                        self.use_means.append(self.top_means[i])
+                    else:
+                        self.use_means.append(
+                            min(mprime + math.log(len(self.means)),
+                                self.top_means[i]))
+
+    # MARK: get_bids
 
     def get_bids(self) -> list[float]:
         """
@@ -210,6 +225,7 @@ class StochasticSPSAMFEnv(Env):
 
         return l
 
+    # MARK: pull arm for bid
     def pull_arm_for_bid(self, arm: int) -> Literal[0] | Literal[1]:
         """
         Pull the selected arm for bidding.
@@ -230,6 +246,8 @@ class StochasticSPSAMFEnv(Env):
         self.regret += self.top - self.bid_means[arm]
         self.regret_history.append(self.regret)
         return sample_bernoulli(self.bid_means[arm], self.rng)
+
+    # MARK: Pull arm
 
     def pull_arm(self, arm: int) -> Literal[0] | Literal[1]:
         """
@@ -252,7 +270,9 @@ class StochasticSPSAMFEnv(Env):
         self.regret_history.append(self.regret)
         return sample_bernoulli(self.use_means[arm], self.rng)
 
-    def give_rewards(self, means: list[float], rho: float, blocked: list[int], 
+    # MARK: give rewards
+
+    def give_rewards(self, means: list[float], rho: float, blocked: list[int],
                      total_steps: int):
         """
         Run the reward phase of the SP+SAMF algorithm.
@@ -280,6 +300,10 @@ class StochasticSPSAMFEnv(Env):
         self.arm_utility[arm] += self.means[arm]
         self.arm_utility_history.append(self.arm_utility)
         return 0
+
+# MARK: ==old environment==
+
+
 class SPSAMFEnv(StochasticSPSAMFEnv):
     """
     An SP+SAMF environment. This environment runs the original SP+SAMF
@@ -326,24 +350,30 @@ class SPSAMFEnv(StochasticSPSAMFEnv):
     AssertionError when you pass both 'optimal' and a value, or when the 
     strategy is invalid.
     """
+
+    # MARK: __init__
     @overload
     def __init__(self, means: list[float], top_means: list[float],
-                 rng: np.random.Generator,
+                 rng: np.random.Generator, strategy_arm: int,
                  strategy: Literal['underbid'] | Literal['overbid'],
                  amount: float):
         ...
 
     @overload
     def __init__(self, means: list[float], top_means: list[float],
-                 rng: np.random.Generator, strategy: Literal['optimal']):
+                 rng: np.random.Generator, strategy_arm: int,
+                 strategy: Literal['optimal']):
         ...
 
     def __init__(self, means: list[float], top_means: list[float],
-                 rng: np.random.Generator,
+                 rng: np.random.Generator, strategy_arm: int,
                  strategy: Literal['optimal'] | Literal['underbid'] |
                  Literal['overbid'],
                  amount: float | None = None):
-        super().__init__(means, top_means, 0, rng, strategy, amount) # pyright: ignore[reportArgumentType]
+        super().__init__(means, top_means, 0, rng, strategy_arm, strategy,  # pyright: ignore[reportArgumentType]
+                         amount)  # pyright: ignore[reportArgumentType]
+
+    # MARK: get_bids
 
     def get_bids(self) -> list[float]:
         """

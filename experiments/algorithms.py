@@ -1,6 +1,5 @@
 import math
 import numpy as np
-from tqdm import tqdm
 from .environment import Env, StochasticSPSAMFEnv, SPSAMFEnv
 
 __all__ = [
@@ -56,7 +55,8 @@ def epsilon_greedy(K: int, total_steps: int, epsilon: float, env: Env):
         reward = env.pull_arm(chosen_arm)
         total_reward += reward
 
-        # Update empirical average formula: Q_t(a) = Q_{t-1}(a) + (R_t - Q_{t-1}(a)) / N_t(a)
+        # Update empirical average formula:
+        # Q_t(a) = Q_{t-1}(a) + (R_t - Q_{t-1}(a)) / N_t(a)
         counts[chosen_arm] += 1
         n = counts[chosen_arm]
         values[chosen_arm] += (reward - values[chosen_arm]) / n
@@ -297,7 +297,8 @@ def explore_then_commit(K: int, total_steps: int, m: int, env: Env):
     return values, counts, total_reward
 
 
-def sp_ucb1(K: int, total_steps:int, rho: float, env: StochasticSPSAMFEnv | SPSAMFEnv, bids: list[float]):
+def sp_ucb1(K: int, total_steps: int, rho: float,
+            env: StochasticSPSAMFEnv | SPSAMFEnv, bids: list[float]):
     """
     Run the UCB1 algorithm for SP+SAMF
 
@@ -333,7 +334,7 @@ def sp_ucb1(K: int, total_steps:int, rho: float, env: StochasticSPSAMFEnv | SPSA
         counts[arm] = 1
         values[arm] = reward
     blocked: list[int] = []
-    print(f"mprime: {mprime}, bids: {bids}, top_means: {env.top_means}")
+    # print(f"mprime: {mprime}, bids: {bids}, top_means: {env.top_means}")
     for step in range(K, total_steps - math.ceil(K * total_steps ** rho)):
         # Calculate UCB values for each arm
         ucb_values = []
@@ -358,9 +359,11 @@ def sp_ucb1(K: int, total_steps:int, rho: float, env: StochasticSPSAMFEnv | SPSA
                 values[chosen_arm] = -100
                 counts[chosen_arm] = 10000000000
         else:
-            if bids[chosen_arm] <= mprime and values[chosen_arm] - math.sqrt(2 / counts[chosen_arm]) > mprime + env.eps:
+            if bids[chosen_arm] <= mprime and values[chosen_arm] \
+                    - math.sqrt(2 / counts[chosen_arm]) > mprime + env.eps:
                 blocked.append(chosen_arm)
-                print(f"Arm {chosen_arm} blocked at step {step} with value {values[chosen_arm]} and count {counts[chosen_arm]}")
+                print(f"Arm {chosen_arm} blocked at step {step} with value "
+                      f"{values[chosen_arm]} and count {counts[chosen_arm]}")
                 values[chosen_arm] = -100
                 counts[chosen_arm] = 10000000000
     env.give_rewards(values, rho, blocked, total_steps)

@@ -2,7 +2,9 @@ from typing import Literal, overload
 import numpy as np
 from tqdm import tqdm
 from .environment import Env, SPSAMFEnv, StochasticSPSAMFEnv
-from .algorithms import epsilon_greedy, epsilon_greedy_decay, ucb1, thompson_sampling_bernoulli, explore_then_commit, sp_ucb1
+from .algorithms import epsilon_greedy, epsilon_greedy_decay, ucb1
+from .algorithms import thompson_sampling_bernoulli, explore_then_commit
+from .algorithms import sp_ucb1
 
 __all__ = [
     'run_experiment',
@@ -11,7 +13,9 @@ __all__ = [
 ]
 
 
-def run_experiment(num_runs: int, means: list[float], rng: np.random.Generator, total_steps: int, EPSILON: float, EPSILON_START: float, EPSILON_MIN: float, DECAY_RATE: float, ETC_M: int):
+def run_experiment(num_runs: int, means: list[float], rng: np.random.Generator,
+                   total_steps: int, EPSILON: float, EPSILON_START: float,
+                   EPSILON_MIN: float, DECAY_RATE: float, ETC_M: int):
     """
     Run a basic experiment on the base ENV to compare algorithms.
 
@@ -102,13 +106,15 @@ def run_spsamf_experiment(means: list[float], top_means: list[float],
 
     regret_histories = []
     assert num_runs
-    for _ in tqdm(range(num_runs), desc=f"SP+SAMF Experiment Runs: {"stochastic" if noisy else "not-stochastic"}", unit="run"):
+    for _ in tqdm(range(num_runs), desc=f"SP+SAMF Experiment Runs: {"stochastic"
+                                                                    if noisy else "not-stochastic"}", unit="run"):
         if noisy:
             env = StochasticSPSAMFEnv(
                 means,
                 top_means,
                 eps,
                 rng,
+                0,  # doesn't matter which arm, strategy is 'optimal'
                 "optimal",
             )
         else:
@@ -116,6 +122,7 @@ def run_spsamf_experiment(means: list[float], top_means: list[float],
                 means,
                 top_means,
                 rng,
+                0,
                 "optimal",
             )
 
@@ -136,26 +143,28 @@ def run_spsamf_experiment(means: list[float], top_means: list[float],
 @overload
 def run_strategy_experiment(means: list[float], top_means: list[float],
                             rng: np.random.Generator, num_runs: int,
-                            total_steps: int, rho: float, strategy: Literal['optimal'],
-                            noisy: bool, eps: float
+                            total_steps: int, rho: float, strategy_arm: int,
+                            strategy: Literal['optimal'], noisy: bool,
+                            eps: float
                             ): ...
 
 
 @overload
 def run_strategy_experiment(means: list[float], top_means: list[float],
                             rng: np.random.Generator, num_runs: int,
-                            total_steps: int, rho: float, strategy: Literal['underbid']
-                            | Literal['overbid'], noisy: bool, eps: float,
+                            total_steps: int, rho: float, strategy_arm: int,
+                            strategy: Literal['underbid'] | Literal['overbid'],
+                            noisy: bool, eps: float,
                             amount: float
                             ): ...
 
 
 def run_strategy_experiment(means: list[float], top_means: list[float],
                             rng: np.random.Generator, num_runs: int,
-                            total_steps: int, rho: float, strategy: Literal['optimal']
-                            | Literal['underbid'] | Literal['overbid'],
-                            noisy: bool, eps: float, amount: float
-                            | None = None
+                            total_steps: int, rho: float, strategy_arm: int, 
+                            strategy: Literal['optimal'] | Literal['underbid']
+                            | Literal['overbid'], noisy: bool, eps: float,
+                            amount: float | None = None
                             ):
     """
     Run a SP+SAMF experiment for a specific arm-bidding strategy and
@@ -206,6 +215,7 @@ def run_strategy_experiment(means: list[float], top_means: list[float],
                 top_means,
                 eps,
                 rng,
+                strategy_arm,
                 strategy,  # pyright: ignore[reportArgumentType]
                 amount,  # pyright: ignore[reportArgumentType]
             )
@@ -214,6 +224,7 @@ def run_strategy_experiment(means: list[float], top_means: list[float],
                 means,
                 top_means,
                 rng,
+                strategy_arm,
                 strategy,  # pyright: ignore[reportArgumentType]
                 amount,  # pyright: ignore[reportArgumentType]
             )

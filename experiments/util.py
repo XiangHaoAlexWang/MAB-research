@@ -5,6 +5,7 @@ __all__ = [
     'sample_bernoulli'
 ]
 
+
 def sample_bernoulli(mean: float, rng: np.random.Generator) -> Literal[0] | Literal[1]:
     """
     Samples from a bernoulli distribution
