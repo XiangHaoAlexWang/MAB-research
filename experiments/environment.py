@@ -291,7 +291,7 @@ class StochasticSPSAMFEnv(Env):
             if i in blocked:
                 continue
             else:
-                for j in range(max(0, round(mult * means[i]))):
+                for _ in range(max(0, round(mult * means[i]))):
                     self.pull_arm_reward(i)
 
     def pull_arm_reward(self, arm: int) -> Literal[0]:

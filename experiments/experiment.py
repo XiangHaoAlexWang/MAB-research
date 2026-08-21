@@ -161,7 +161,7 @@ def run_strategy_experiment(means: list[float], top_means: list[float],
 
 def run_strategy_experiment(means: list[float], top_means: list[float],
                             rng: np.random.Generator, num_runs: int,
-                            total_steps: int, rho: float, strategy_arm: int, 
+                            total_steps: int, rho: float, strategy_arm: int,
                             strategy: Literal['optimal'] | Literal['underbid']
                             | Literal['overbid'], noisy: bool, eps: float,
                             amount: float | None = None

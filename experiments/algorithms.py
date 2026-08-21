@@ -11,7 +11,7 @@ __all__ = [
     'sp_ucb1'
 ]
 
-
+# MARK: Epsilon-Greedy
 def epsilon_greedy(K: int, total_steps: int, epsilon: float, env: Env):
     """
     The epsilon-greedy algorithm
@@ -63,7 +63,7 @@ def epsilon_greedy(K: int, total_steps: int, epsilon: float, env: Env):
 
     return values, counts, total_reward
 
-
+# MARK: Epsilon greedy, decay
 def epsilon_greedy_decay(K: int, total_steps: int, epsilon_start: float,
                          epsilon_min: float, decay_rate: float, env: Env):
     """
@@ -131,6 +131,7 @@ def epsilon_greedy_decay(K: int, total_steps: int, epsilon_start: float,
     return values, counts, total_reward, epsilon_history
 
 
+# MARK: UCB
 def ucb1(K: int, total_steps: int, env: Env):
     """
     Run the UCB1 algorithm.
@@ -185,7 +186,7 @@ def ucb1(K: int, total_steps: int, env: Env):
         values[chosen_arm] += (reward - values[chosen_arm]) / n
     return values, counts, total_reward
 
-
+# MARK: Thompson Sampling
 def thompson_sampling_bernoulli(K: int, total_steps: int, env: Env):
     """
     Run the Thompson Sampling algorithm for Bernoulli rewards.
@@ -242,7 +243,7 @@ def thompson_sampling_bernoulli(K: int, total_steps: int, env: Env):
     values = [alphas[i] / (alphas[i] + betas[i]) for i in range(K)]
     return values, counts, total_reward
 
-
+# MARK: Explore then commit
 def explore_then_commit(K: int, total_steps: int, m: int, env: Env):
     """
     Run the Explore-Then-Commit algorithm.
@@ -296,7 +297,7 @@ def explore_then_commit(K: int, total_steps: int, m: int, env: Env):
 
     return values, counts, total_reward
 
-
+# MARK: SP+SAMF UCB
 def sp_ucb1(K: int, total_steps: int, rho: float,
             env: StochasticSPSAMFEnv | SPSAMFEnv, bids: list[float]):
     """
