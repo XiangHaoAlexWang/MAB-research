@@ -39,7 +39,7 @@ def run_experiment(num_runs: int, means: list[float], rng: np.random.Generator,
         for the decaying epsilon greedy
     ETC_M: int
         number of rounds to run the exploration phase of Explore then
-        scommit for each arm
+        commit for each arm
     """
     # Dictionary to hold the raw regret histories for all 40 runs per
     # algorithm

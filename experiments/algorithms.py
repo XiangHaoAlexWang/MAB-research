@@ -326,7 +326,7 @@ def sp_ucb1(K: int, total_steps: int, rho: float,
     counts = [0] * K
     values = [0.0] * K
     total_reward = 0
-    # Compute m' locally from the environment's top means
+    # Compute m' locally from the bids
     mprime = sorted(bids)[-2]
     # Try each arm once to initialize
     for arm in range(K):
@@ -336,7 +336,7 @@ def sp_ucb1(K: int, total_steps: int, rho: float,
         values[arm] = reward
     blocked: list[int] = []
     # print(f"mprime: {mprime}, bids: {bids}, top_means: {env.top_means}")
-    for step in range(K, total_steps - math.ceil(K * total_steps ** rho)):
+    for step in range(K, total_steps - math.ceil(K * math.log(total_steps) ** rho)):
         # Calculate UCB values for each arm
         ucb_values = []
         for arm in range(K):
@@ -361,11 +361,12 @@ def sp_ucb1(K: int, total_steps: int, rho: float,
                 counts[chosen_arm] = 10000000000
         else:
             if bids[chosen_arm] <= mprime and values[chosen_arm] \
-                    - math.sqrt(2 / counts[chosen_arm]) > mprime + env.eps:
+                    - math.sqrt(2 / counts[chosen_arm]) > bids[chosen_arm] + env.eps:
                 blocked.append(chosen_arm)
                 print(f"Arm {chosen_arm} blocked at step {step} with value "
                       f"{values[chosen_arm]} and count {counts[chosen_arm]}")
                 values[chosen_arm] = -100
                 counts[chosen_arm] = 10000000000
+    np.set_printoptions(precision=3)
     env.give_rewards(values, rho, blocked, total_steps)
     return values, counts, total_reward

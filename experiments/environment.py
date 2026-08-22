@@ -140,7 +140,6 @@ class StochasticSPSAMFEnv(Env):
         # must be one of the three choices
         assert (strategy in ('optimal', 'underbid', 'overbid'))
         # cannot be both optimal strategy and give amount.
-        breakpoint()
         assert not ((strategy == 'optimal') and amount)
         super().__init__(means, rng)
         self.top_means = top_means
