@@ -307,6 +307,8 @@ def sp_ucb1(K: int, total_steps: int, rho: float,
     ----------
     K: int
         Number of arms
+    total_steps: int
+        Number of steps to run for (n)
     rho: float
         The value of rho to use
     env: (StochasticSPSAMFEnv | SPSAMFEnv)
@@ -361,7 +363,7 @@ def sp_ucb1(K: int, total_steps: int, rho: float,
                 counts[chosen_arm] = 10000000000
         else:
             if bids[chosen_arm] <= mprime and values[chosen_arm] \
-                    - math.sqrt(2 / counts[chosen_arm]) > bids[chosen_arm] + env.eps:
+                    - math.sqrt(2 / counts[chosen_arm]) > mprime + env.eps:
                 blocked.append(chosen_arm)
                 print(f"Arm {chosen_arm} blocked at step {step} with value "
                       f"{values[chosen_arm]} and count {counts[chosen_arm]}")

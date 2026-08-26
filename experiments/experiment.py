@@ -182,14 +182,18 @@ def run_strategy_experiment(means: list[float], top_means: list[float],
         Number of independent runs to average over.
     total_steps: int
         Number of rounds to simulate per run.
+    rho: float
+        The value of rho to use.
+    strategy_arm: int
+        Which arm that we are considering strategy on.
     strategy: {'optimal', 'underbid', 'overbid'}
         The strategy used by the arms.
-    amount: float | None
-        Amount to underbid/overbid by when applicable.
-    noisy: bool
+        noisy: bool
         Whether to use the stochastic SP+SAMF environment.
     eps: float
         Error tolerance used by the stochastic environment.
+    amount: float | None
+        Amount to underbid/overbid by when applicable.
 
     Returns
     -------
