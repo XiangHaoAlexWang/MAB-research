@@ -12,6 +12,8 @@ __all__ = [
 ]
 
 # MARK: Epsilon-Greedy
+
+
 def epsilon_greedy(K: int, total_steps: int, epsilon: float, env: Env):
     """
     The epsilon-greedy algorithm
@@ -64,6 +66,8 @@ def epsilon_greedy(K: int, total_steps: int, epsilon: float, env: Env):
     return values, counts, total_reward
 
 # MARK: Epsilon greedy, decay
+
+
 def epsilon_greedy_decay(K: int, total_steps: int, epsilon_start: float,
                          epsilon_min: float, decay_rate: float, env: Env):
     """
@@ -187,6 +191,8 @@ def ucb1(K: int, total_steps: int, env: Env):
     return values, counts, total_reward
 
 # MARK: Thompson Sampling
+
+
 def thompson_sampling_bernoulli(K: int, total_steps: int, env: Env):
     """
     Run the Thompson Sampling algorithm for Bernoulli rewards.
@@ -244,6 +250,8 @@ def thompson_sampling_bernoulli(K: int, total_steps: int, env: Env):
     return values, counts, total_reward
 
 # MARK: Explore then commit
+
+
 def explore_then_commit(K: int, total_steps: int, m: int, env: Env):
     """
     Run the Explore-Then-Commit algorithm.
@@ -298,6 +306,8 @@ def explore_then_commit(K: int, total_steps: int, m: int, env: Env):
     return values, counts, total_reward
 
 # MARK: SP+SAMF UCB
+
+
 def sp_ucb1(K: int, total_steps: int, rho: float,
             env: StochasticSPSAMFEnv | SPSAMFEnv, bids: list[float]):
     """
@@ -369,6 +379,93 @@ def sp_ucb1(K: int, total_steps: int, rho: float,
                       f"{values[chosen_arm]} and count {counts[chosen_arm]}")
                 values[chosen_arm] = -100
                 counts[chosen_arm] = 10000000000
+    np.set_printoptions(precision=3)
+    env.give_rewards(values, rho, blocked, total_steps)
+    return values, counts, total_reward
+
+# MARK: SP+SAMF ETC
+
+
+def sp_etc(K: int, total_steps: int, rho: float,
+           env: StochasticSPSAMFEnv | SPSAMFEnv, bids: list[float]):
+    """
+    Run the explore then commit algorithm for SP+SAMF
+
+    Parameters
+    ----------
+    K: int
+        Number of arms
+    total_steps: int
+        Number of steps to run for (n)
+    rho: float
+        The value of rho to use
+    env: (StochasticSPSAMFEnv | SPSAMFEnv)
+        Environment object with pull_arm method
+    bids: list[float]
+        List of bid values for each arm
+
+    Returns
+    -------
+    values: list[float]
+        The estimated values of each arm after the algorithm has run.
+    counts: list[int]
+        The number of times each arm was pulled.
+    total_reward: float
+        The total reward accumulated over all rounds.
+    """
+    m = 100
+    counts = [0] * K
+    values = [0.0] * K
+    total_reward = 0
+    # Compute m' locally from the bids
+    mprime = sorted(bids)[-2]
+    blocked: list[int] = []
+    for _ in range(m):
+        for arm in range(K):
+            if arm in blocked:
+                continue
+            reward = env.pull_arm(arm)
+            total_reward += reward
+            counts[arm] += 1
+            values[arm] += (reward - values[arm]) / counts[arm]
+            if isinstance(env, SPSAMFEnv):
+                if bids[arm] < mprime and reward > mprime:
+                    blocked.append(arm)
+            else:
+                if bids[arm] <= mprime and values[arm] - \
+                        math.sqrt(2 / counts[arm]) > mprime + env.eps:
+                    blocked.append(arm)
+
+    sorted_values = list(np.argsort(values))[::-1]
+    chosen_arm_idx = 0
+    try:
+        while sorted_values[chosen_arm_idx] in blocked:
+            chosen_arm_idx += 1
+    except IndexError:
+        print("[ERROR] Ran out of arms!")
+    chosen_arm = sorted_values[chosen_arm_idx]
+
+    for step in range(K, total_steps - math.ceil(K * math.log(total_steps) ** rho)):
+        reward = env.pull_arm(chosen_arm)
+        total_reward += reward
+        counts[chosen_arm] += 1
+        n = counts[chosen_arm]
+        values[chosen_arm] += (reward - values[chosen_arm]) / n
+        if isinstance(env, SPSAMFEnv):
+            raise NotImplementedError("Explore-then commit is not implemented"
+                                      "for the SP+SAMF non-stochastic environment.")
+        else:
+            if bids[chosen_arm] <= mprime and values[chosen_arm] \
+                    - math.sqrt(2 / counts[chosen_arm]) > mprime + env.eps:
+                blocked.append(chosen_arm)
+                print(f"Arm {chosen_arm} blocked at step {step} with value "
+                      f"{values[chosen_arm]} and count {counts[chosen_arm]}")
+                try:
+                    while sorted_values[chosen_arm_idx] in blocked:
+                        chosen_arm_idx += 1
+                except IndexError:
+                    print("[ERROR] Ran out of arms!")
+                chosen_arm = sorted_values[chosen_arm_idx]
     np.set_printoptions(precision=3)
     env.give_rewards(values, rho, blocked, total_steps)
     return values, counts, total_reward

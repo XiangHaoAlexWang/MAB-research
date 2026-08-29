@@ -143,7 +143,8 @@ def run_spsamf_experiment(means: list[float], top_means: list[float],
 @overload
 def run_strategy_experiment(means: list[float], top_means: list[float],
                             rng: np.random.Generator, num_runs: int,
-                            total_steps: int, rho: float, strategy_arm: int,
+                            total_steps: int, algorithm: Literal['UCB'] | Literal['ETC'],
+                            rho: float, strategy_arm: int,
                             strategy: Literal['optimal'], noisy: bool,
                             eps: float
                             ): ...
@@ -152,7 +153,8 @@ def run_strategy_experiment(means: list[float], top_means: list[float],
 @overload
 def run_strategy_experiment(means: list[float], top_means: list[float],
                             rng: np.random.Generator, num_runs: int,
-                            total_steps: int, rho: float, strategy_arm: int,
+                            total_steps: int, algorithm: Literal['UCB'] | Literal['ETC'],
+                            rho: float, strategy_arm: int,
                             strategy: Literal['underbid'] | Literal['overbid'],
                             noisy: bool, eps: float,
                             amount: float
@@ -161,7 +163,8 @@ def run_strategy_experiment(means: list[float], top_means: list[float],
 
 def run_strategy_experiment(means: list[float], top_means: list[float],
                             rng: np.random.Generator, num_runs: int,
-                            total_steps: int, rho: float, strategy_arm: int,
+                            total_steps: int, algorithm: Literal['UCB'] | Literal['ETC'],
+                            rho: float, strategy_arm: int,
                             strategy: Literal['optimal'] | Literal['underbid']
                             | Literal['overbid'], noisy: bool, eps: float,
                             amount: float | None = None
@@ -208,6 +211,7 @@ def run_strategy_experiment(means: list[float], top_means: list[float],
     if strategy != "optimal" and amount is None:
         raise ValueError("amount must be provided for underbid/overbid "
                          "strategies")
+    assert algorithm in {'UCB', 'ETC'}, "Valid algorithms are UCB and ETC."
 
     platform_rewards = []
     utility_histories = []
